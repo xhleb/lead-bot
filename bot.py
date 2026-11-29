@@ -1,34 +1,73 @@
 import asyncio
 import os 
 
+
 from aiogram import Bot, Dispatcher
 from aiogram.types import Message
-from aiogram.filters import CommandStart
+from aiogram.filters import   CommandStart
 from dotenv import load_dotenv
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 
 
 load_dotenv()
 
 TOKEN = os.getenv("BOT_TOKEN")
+
+
 if not TOKEN:
     raise RuntimeError("NO BOT_TOKEN in .env")
 
 dp = Dispatcher()
 
+class Form(StatesGroup):
+    name = State()
+    phone_number = State()
+    task = State()
+
+
 @dp.message(CommandStart())
-async def start(message: Message):
-    await message.answer("Hello!")
+async def start(message: Message, state: FSMContext) -> None:
+    await state.set_state(Form.name)
+    await message.answer("Hello! What is your name?")
+
+@dp.message(Form.name)
+async def process_name (message: Message, state : FSMContext) -> None:
+    await state.update_data(name = message.text)
+    await state.set_state(Form.phone_number)
+    await message.answer("What is your phone number?")
+
+@dp.message(Form.phone_number)
+async def process_phone_number(message: Message, state: FSMContext) -> None:
+    await state.update_data(phone_number = message.text.strip())
+    await state.set_state(Form.task)
+    await message.answer("What is your task?")
+
+@dp.message(Form.task)
+async def process_task(message:Message, state: FSMContext) -> None:
+    data = await state.update_data(task = message.text)
+    name = data.get("name")
+    phone_number = data.get("phone_number")
+    task = data.get("task")
+       
+    await state.clear()
+    await message.answer(f"Thank you, {name}! The task: {task} is saved for {phone_number}.")
 
 @dp.message()
 async def echo(message: Message):
     text = answers(message)
-    await message.answer(text)
+    await message.answer(f"{text}")
 
 def answers(message: Message):
     if message.text is None or not message.text.strip():
-        return "I only understand text messages."
+        if message.sticker is not None:
+            return  "I only understand text messages, not stickers."
+        else:
+            return "I understand only text"
     else:
         return f"You said: {message.text}"
+    
+
 
 async def main():
     bot = Bot(token=TOKEN)
