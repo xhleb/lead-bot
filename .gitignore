@@ -1,4 +1,4 @@
-##git ignore env
+## it ignore env
 
 .env
 ## ignore .venv
@@ -6,3 +6,7 @@
 
 ## ignore pycache 
 __pycache__/
+
+## ignore db
+
+*.db
