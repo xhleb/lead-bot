@@ -10,6 +10,10 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
 
+#importing functions from db.py
+from db import Base, Lead, engine, save_lead
+
+
 load_dotenv()
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -49,9 +53,17 @@ async def process_task(message:Message, state: FSMContext) -> None:
     name = data.get("name")
     phone_number = data.get("phone_number")
     task = data.get("task")
-       
+##saving lead to db
+    try:
+        save_lead(name=name, phone=phone_number, task=task)     
+    except Exception as e:
+        await message.answer(f"An error occurred while saving the lead: {e}, Try again later")
+        return
+
     await state.clear()
+
     await message.answer(f"Thank you, {name}! The task: {task} is saved for {phone_number}.")
+
 
 @dp.message()
 async def echo(message: Message):
@@ -71,6 +83,7 @@ def answers(message: Message):
 
 async def main():
     bot = Bot(token=TOKEN)
+    Base.metadata.create_all(engine)
     await dp.start_polling(bot)
 
 
