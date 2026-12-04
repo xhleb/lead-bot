@@ -3,15 +3,16 @@ import os
 
 
 from aiogram import Bot, Dispatcher
-from aiogram.types import Message
-from aiogram.filters import   CommandStart
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
+from aiogram.filters import   Command, CommandStart 
 from dotenv import load_dotenv
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram import F
 
 #importing functions from db.py
-from db import Base, Lead, engine, save_lead
+from db import Base, Lead, engine, save_lead, get_user, update_lead
 
 
 load_dotenv()
@@ -28,58 +29,129 @@ class Form(StatesGroup):
     name = State()
     phone_number = State()
     task = State()
+    user_id = State()
 
+yes_no_keyboard = InlineKeyboardMarkup(
+    inline_keyboard=[
+        [
+            InlineKeyboardButton(text="Yes", callback_data="yes"),
+            InlineKeyboardButton(text="No", callback_data="no")
+        ]
+    ]
+)
+# update_not_update_keyboard = InlineKeyboardMarkup(
+#     inline_keyboard=[
+#         [
+#             InlineKeyboardButton(text="Update", callback_data="/update_form"),
+#             InlineKeyboardButton(text="leave as it is", callback_data="/do_not_update")
+#         ]
+#     ]
+# ) 
+@dp.callback_query(F.data == "yes")
+async def update_existing_form_button(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await state.set_state(Form.name)
+    await callback.message.answer("Please enter your name:")
+                    
+@dp.callback_query(F.data == "no")
+async def do_not_update_existing_form(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.message.answer("Your existing form will not be updated.")
+    await state.clear()
 
 @dp.message(CommandStart())
-async def start(message: Message, state: FSMContext) -> None:
-    await state.set_state(Form.name)
-    await message.answer("Hello! What is your name?")
+async def start_check(message: Message, state: FSMContext) -> None:
+    user_id = message.from_user.id
+    check_for_user = get_user(user_id)
+
+    if check_for_user:
+        await message.answer(f"You have already submitted a form, {check_for_user.name},  with data: \n {check_for_user.phone},\n {check_for_user.task}, Do you want to update your existing form?", reply_markup=yes_no_keyboard)
+    else:
+        await state.set_state(Form.name)
+        await message.answer("Hello! What is your name?")
+
+# @dp.message(Command("////"))
+# async def update_form(message: Message, state: FSMContext) -> None:
+#     await state.set_state(Form.name)
+#     await message.answer("Hello! What is your name?")
+  
 
 @dp.message(Form.name)
 async def process_name (message: Message, state : FSMContext) -> None:
+
+    check_result = check_for_text(message)
+    if check_result:
+        await message.answer(check_result)
+        await message.answer("Please enter your name:")
+        return 
+   
     await state.update_data(name = message.text)
     await state.set_state(Form.phone_number)
     await message.answer("What is your phone number?")
 
 @dp.message(Form.phone_number)
 async def process_phone_number(message: Message, state: FSMContext) -> None:
+    check_result = check_for_text(message)
+    if check_result:
+        await message.answer(check_result)
+        await message.answer("Please enter your phone number:")
+        return 
+    
     await state.update_data(phone_number = message.text.strip())
     await state.set_state(Form.task)
     await message.answer("What is your task?")
 
 @dp.message(Form.task)
 async def process_task(message:Message, state: FSMContext) -> None:
-    data = await state.update_data(task = message.text)
-    name = data.get("name")
-    phone_number = data.get("phone_number")
-    task = data.get("task")
+    check_result = check_for_text(message)
+    if check_result:
+        await message.answer(check_result)
+        await message.answer("Please enter your task:")
+        return 
+    else:
+
+        data = await state.update_data(task = message.text)
+        name = data.get("name")
+        phone_number = data.get("phone_number")
+        task = data.get("task")
+        user_id = message.from_user.id
+
+        existing = get_user(message.from_user.id)
+        try:
+            if existing:
+                update_lead( name=name, phone=phone_number, task=task, user_id=user_id)
+                await message.answer(f"Thank you, {name}! The task: {task} is updated for {phone_number}.") 
+                await state.clear()
+            else:
+
 ##saving lead to db
-    try:
-        save_lead(name=name, phone=phone_number, task=task)     
-    except Exception as e:
-        await message.answer(f"An error occurred while saving the lead: {e}, Try again later")
-        return
-
-    await state.clear()
-
-    await message.answer(f"Thank you, {name}! The task: {task} is saved for {phone_number}.")
-
+            
+                save_lead(name=name, phone=phone_number, task=task, user_id=user_id)    
+                await message.answer(f"Thank you, {name}! The task: {task} is saved for {phone_number}.") 
+                await state.clear()
+                
+        except Exception as e:
+            print(e)
+            await message.answer(f"Sorry, an error occurred while processing your request. Try again later")
+            return
 
 @dp.message()
 async def echo(message: Message):
-    text = answers(message)
-    await message.answer(f"{text}")
+    if check_for_text(message):
+        await message.answer(check_for_text(message))
+        return
+    await message.answer(f"You said: {message.text}")
 
-def answers(message: Message):
-    if message.text is None or not message.text.strip():
-        if message.sticker is not None:
-            return  "I only understand text messages, not stickers."
-        else:
-            return "I understand only text"
-    else:
-        return f"You said: {message.text}"
-    
 
+
+def check_for_text(message: Message):
+     if message.text is None or not message.text.strip():
+            if message.sticker is not None:
+                return  "I only understand text messages, not stickers."
+            else:
+                return "I understand only text"
 
 async def main():
     bot = Bot(token=TOKEN)
