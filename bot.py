@@ -3,7 +3,7 @@ import os
 
 
 from aiogram import Bot, Dispatcher
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 from aiogram.filters import   Command, CommandStart 
 from dotenv import load_dotenv
 from aiogram.fsm.context import FSMContext
@@ -49,17 +49,15 @@ yes_no_keyboard = InlineKeyboardMarkup(
 # ) 
 @dp.callback_query(F.data == "yes")
 async def update_existing_form_button(callback: CallbackQuery, state: FSMContext) -> None:
-    try:
-        await callback.answer()
-        await state.set_state(Form.name)
-        await callback.message.answer("Please enter your name:")
-        
-    except Exception as e:
-        await callback.answer(f"An error occurred while saving the lead: {e}, Try again later")
+    await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await state.set_state(Form.name)
+    await callback.message.answer("Please enter your name:")
                     
 @dp.callback_query(F.data == "no")
 async def do_not_update_existing_form(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer("Your existing form will not be updated.")
     await state.clear()
 
@@ -121,27 +119,23 @@ async def process_task(message:Message, state: FSMContext) -> None:
         user_id = message.from_user.id
 
         existing = get_user(message.from_user.id)
-        if existing:
-            update_lead( name=name, phone=phone_number, task=task, user_id=user_id)
-            await message.answer(f"Thank you, {name}! The task: {task} is updated for {phone_number}.") 
-            await state.clear()
-        else:
+        try:
+            if existing:
+                update_lead( name=name, phone=phone_number, task=task, user_id=user_id)
+                await message.answer(f"Thank you, {name}! The task: {task} is updated for {phone_number}.") 
+                await state.clear()
+            else:
 
 ##saving lead to db
-            try:
+            
                 save_lead(name=name, phone=phone_number, task=task, user_id=user_id)    
                 await message.answer(f"Thank you, {name}! The task: {task} is saved for {phone_number}.") 
                 await state.clear()
-            except Exception as e:
-                    await message.answer(f"An error occurred while saving the lead: {e}, Try again later")
-                    return
                 
-
-    
-
-
-        
-
+        except Exception as e:
+            print(e)
+            await message.answer(f"Sorry, an error occurred while processing your request. Try again later")
+            return
 
 @dp.message()
 async def echo(message: Message):
