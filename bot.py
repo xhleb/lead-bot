@@ -1,5 +1,6 @@
 import asyncio
-import os 
+import os
+import re
 
 
 from aiogram import Bot, Dispatcher
@@ -12,7 +13,16 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram import F
 
 #importing functions from db.py
-from db import Base, Lead, engine, save_lead, get_user, update_lead
+from db import (
+    Base,
+    Lead,
+    engine,
+    save_lead,
+    get_user_tg,
+    update_lead,
+    update_lead_status_by_id,
+    update_lead_status_by_user_id,
+)
 
 
 load_dotenv()
@@ -30,7 +40,17 @@ class Form(StatesGroup):
     phone_number = State()
     task = State()
     user_id = State()
-
+    
+change_Status_keyboard = InlineKeyboardMarkup(
+    inline_keyboard=[
+        [
+            
+            InlineKeyboardButton(text="Pending", callback_data="status:pending"),
+            InlineKeyboardButton(text="Accepted", callback_data="status:accepted"),
+            InlineKeyboardButton(text="Rejected", callback_data="status:rejected")
+        ]
+    ]
+)
 yes_no_keyboard = InlineKeyboardMarkup(
     inline_keyboard=[
         [
@@ -47,6 +67,28 @@ yes_no_keyboard = InlineKeyboardMarkup(
 #         ]
 #     ]
 # ) 
+@dp.callback_query(F.data.startswith("status:"))
+async def change_status(callback: CallbackQuery) -> None:
+    await callback.answer()
+    status = callback.data.removeprefix("status:")
+    await callback.message.edit_reply_markup(reply_markup=None)
+
+    matched_id = re.search(r"^ID:\s*(\d+)$", callback.message.text, re.MULTILINE)
+    matched_user_id = re.search(r"User ID:\s*(\d+)", callback.message.text, re.MULTILINE)
+
+    try:
+        if matched_id and matched_id != None:
+            lead_id = int(matched_id.group(1))
+            update_lead_status_by_id(lead_id, status=status)
+        else:
+            user_id = int(matched_user_id.group(1))
+            update_lead_status_by_user_id(user_id, status=status)
+
+    except Exception as e:
+        print(f"An error occurred while updating the lead: {e}")
+    await callback.message.answer(f"Saved to {status}.")
+    
+
 @dp.callback_query(F.data == "yes")
 async def update_existing_form_button(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
@@ -61,13 +103,16 @@ async def do_not_update_existing_form(callback: CallbackQuery, state: FSMContext
     await callback.message.answer("Your existing form will not be updated.")
     await state.clear()
 
+#add to find by id or to see every lead
+
+
 @dp.message(CommandStart())
 async def start_check(message: Message, state: FSMContext) -> None:
     user_id = message.from_user.id
-    check_for_user = get_user(user_id)
+    check_for_user = get_user_tg(user_id)
 
     if check_for_user:
-        await message.answer(f"You have already submitted a form, {check_for_user.name},  with data: \n {check_for_user.phone},\n {check_for_user.task}, Do you want to update your existing form?", reply_markup=yes_no_keyboard)
+        await message.answer(f"You have already submitted a form, {check_for_user.name},  with data: \n {check_for_user.phone},\n {check_for_user.task},\n {check_for_user.source},\n {check_for_user.status},\n Do you want to update your existing form?", reply_markup=yes_no_keyboard)
     else:
         await state.set_state(Form.name)
         await message.answer("Hello! What is your name?")
@@ -118,17 +163,17 @@ async def process_task(message:Message, state: FSMContext) -> None:
         task = data.get("task")
         user_id = message.from_user.id
 
-        existing = get_user(message.from_user.id)
+        existing = get_user_tg(message.from_user.id)
         try:
             if existing:
-                update_lead( name=name, phone=phone_number, task=task, user_id=user_id)
+                update_lead( name=name, phone=phone_number, task=task, user_id=user_id, status="pending", source="telegram")
                 await message.answer(f"Thank you, {name}! The task: {task} is updated for {phone_number}.") 
                 await state.clear()
             else:
 
 ##saving lead to db
             
-                save_lead(name=name, phone=phone_number, task=task, user_id=user_id)    
+                save_lead(name=name, phone=phone_number, task=task, user_id=user_id, source="telegram", status="pending")    
                 await message.answer(f"Thank you, {name}! The task: {task} is saved for {phone_number}.") 
                 await state.clear()
                 
