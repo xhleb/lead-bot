@@ -41,16 +41,6 @@ class Form(StatesGroup):
     task = State()
     user_id = State()
     
-change_Status_keyboard = InlineKeyboardMarkup(
-    inline_keyboard=[
-        [
-            
-            InlineKeyboardButton(text="Pending", callback_data="status:pending"),
-            InlineKeyboardButton(text="Accepted", callback_data="status:accepted"),
-            InlineKeyboardButton(text="Rejected", callback_data="status:rejected")
-        ]
-    ]
-)
 yes_no_keyboard = InlineKeyboardMarkup(
     inline_keyboard=[
         [
@@ -70,23 +60,33 @@ yes_no_keyboard = InlineKeyboardMarkup(
 @dp.callback_query(F.data.startswith("status:"))
 async def change_status(callback: CallbackQuery) -> None:
     await callback.answer()
-    status = callback.data.removeprefix("status:")
+    reply_user_id = str(callback.from_user.id)
+
+    if reply_user_id != os.getenv("ADMIN_CHAT_ID"):
+        await callback.message.answer(f"No access")
+        return
+
+    cb_data = callback.data.removeprefix("status:")
+    status, lead_id = cb_data.split(":")
+
     await callback.message.edit_reply_markup(reply_markup=None)
 
-    matched_id = re.search(r"^ID:\s*(\d+)$", callback.message.text, re.MULTILINE)
-    matched_user_id = re.search(r"User ID:\s*(\d+)", callback.message.text, re.MULTILINE)
+    
+    # matched_user_id = re.search(r"User ID:\s*(\d+)", callback.message.text, re.MULTILINE)
 
     try:
-        if matched_id and matched_id != None:
-            lead_id = int(matched_id.group(1))
-            update_lead_status_by_id(lead_id, status=status)
+        
+        lead_id = int(lead_id)
+        upd_res = update_lead_status_by_id(lead_id, status=status)
+        if upd_res:
+            upd_res = "succesfull"
+            await callback.message.answer(f"Saving to {status} was {upd_res}")
         else:
-            user_id = int(matched_user_id.group(1))
-            update_lead_status_by_user_id(user_id, status=status)
-
+            upd_res = "unsuccesfull"
+            await callback.message.answer(f"{upd_res}")
+        
     except Exception as e:
         print(f"An error occurred while updating the lead: {e}")
-    await callback.message.answer(f"Saved to {status}.")
     
 
 @dp.callback_query(F.data == "yes")

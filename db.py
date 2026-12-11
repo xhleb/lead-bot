@@ -35,15 +35,22 @@ engine = create_engine("sqlite:///leads_new.db", echo=True)
 
 def save_lead(name:str, phone:str, task:str, user_id:int, source:str, status:str):
     with Session(engine) as session, session.begin():
-
-        session.add_all([Lead(name=name, phone=phone, task=task, user_id=user_id, source=source, status=status)])
+        lead = Lead(name=name, phone=phone, task=task, user_id=user_id, source=source, status=status)
+        session.add(lead)
+        session.flush()
+        return lead.id
 #        session.commit() - session.begin() автоматически делает commit при выходе из блока with, если не было исключений
 
 def update_lead_status_by_id(lead_id: int, status: str):
     with Session(engine) as session, session.begin():
         lead = session.execute(select(Lead).where(Lead.id == lead_id)).scalars().first()
+        
         if lead is not None:
             lead.status = status
+            session.commit()
+            return True
+        else:
+            return False
 
 def update_lead_status_by_user_id(user_id: int, status: str):
     with Session(engine) as session, session.begin():
@@ -69,10 +76,11 @@ def get_user_tg(user_id:int):
            print(f"An error occurred while fetching the user: {e}")
            user = None
        return user
-def get_user(user_id:int):
+    
+def get_user(id:int):
     with Session(engine) as session:
        try:
-           user = session.execute(select(Lead).where(Lead.id == user_id)).scalars().first()
+           user = session.execute(select(Lead).where(Lead.id == id)).scalars().first()
        except Exception as e:
            print(f"An error occurred while fetching the user: {e}")
            user = None

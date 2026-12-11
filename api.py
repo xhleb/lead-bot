@@ -1,7 +1,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from fastapi import FastAPI, HTTPException
 import httpx
@@ -10,7 +10,6 @@ import os
 import db
 from bot import TOKEN as BOT_TOKEN
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-from bot import change_Status_keyboard
 app = FastAPI()
 
 class LeadOut(BaseModel):
@@ -21,10 +20,17 @@ class LeadOut(BaseModel):
   name: str
   phone: str
   task: str
-  source: str
-  status: str
+  source: str | None = None
+  status: str | None = None
   time: str
   user_id: int | None = None
+
+class LeadRequest(BaseModel):
+
+  name: str = Field( max_length = 30, min_length= 1)
+  phone: str = Field(max_length = 30, min_length= 1)
+  task: str = Field(max_length = 100, min_length= 1)
+
 
 
 
@@ -63,6 +69,17 @@ async def send_telegramm_message(name: str, phone: str, task: str, source: str, 
         f"User ID: {user_id}\n"
         f"Time: {db.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
     )
+    lead_id = id
+    change_Status_keyboard = InlineKeyboardMarkup(
+    inline_keyboard=[
+        [
+            
+            InlineKeyboardButton(text="Pending", callback_data=f"status:pending:{lead_id}"),
+            InlineKeyboardButton(text="Approved", callback_data=f"status:approved:{lead_id}"),
+            InlineKeyboardButton(text="Rejected", callback_data=f"status:rejected:{lead_id}")
+        ]
+    ]
+)
    
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     chat_id = os.getenv("ADMIN_CHAT_ID")
@@ -95,29 +112,36 @@ async def send_telegramm_message(name: str, phone: str, task: str, source: str, 
             )
 
     
-@app.post("/save_data")
+@app.post("/leads", status_code=201)
 
 
-async def save_data(name: str, phone: str, task: str, source: str, status: str | None = "pending", user_id: int | None = None,):
-        
+async def leads(data:LeadRequest):
+
+  
     try:
-        db.save_lead(name=name, phone=phone, task=task, user_id=user_id, source=source, status=status)
-    
+       status = "pending"
+       source = "website"
+       user_id = None
+
+       id_l = db.save_lead(user_id = user_id, name = data.name , phone = data.phone, task = data.task, source = source, status = status )
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to save data")
 
-    try:
-        get_user = db.get_user_tg(user_id)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail="Failed to retrieve user data")
+        
+
+    # try:
+    #     get_user = db.get_user_tg(user_id)
+    # except Exception as e:
+    #     raise HTTPException(status_code=500, detail="Failed to retrieve user data")
 
     try:
-        await send_telegramm_message(name=name, phone=phone, task=task, source=source, status=status, user_id=user_id, id=get_user.id if get_user else None)
+        await send_telegramm_message(name = data.name , phone = data.phone, task = data.task, source = source, status = status, 
+                                    user_id= user_id, id = id_l)
         
     except HTTPException as e:
         raise e
     
     print(f"Message sent to Telegram for user {user_id}")
-    return {"message": f"Data saved successfully for user {user_id}"}
+    return {"message": f"Data saved successfully for user {user_id} \n  id: {id_l}"}
 
 
