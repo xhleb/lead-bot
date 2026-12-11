@@ -40,22 +40,6 @@ async def root():
     return { "status": "ok", "message": "Server is running" }
 
 
-@app.get("/get_data", response_model=LeadOut)
-async def get_data(user_id: int) -> LeadOut:
-    try:
-        user = db.get_user_tg(user_id)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail="Failed to retrieve user data") from e
-    
-
-    if user is None:
-        try:
-            user = db.get_user(user_id)
-        except Exception as e:
-             raise HTTPException(status_code=404, detail="User not found")
-
-    return LeadOut.model_validate(user)
-
 
 async def send_telegramm_message(name: str, phone: str, task: str, source: str, status: str, id: int | None, user_id: int | None = None):
     text = (

@@ -31,7 +31,7 @@ class Lead(Base):
     def __repr__(self) -> str:
         return f"Lead(id={self.id!r}, name={self.name!r}, phone={self.phone!r}, task={self.task!r})"
 
-engine = create_engine("sqlite:///leads_new.db", echo=True)
+engine = create_engine("sqlite:///leads_new.db", echo=False)
 
 def save_lead(name:str, phone:str, task:str, user_id:int, source:str, status:str):
     with Session(engine) as session, session.begin():
