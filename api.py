@@ -12,18 +12,6 @@ from bot import TOKEN as BOT_TOKEN
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 app = FastAPI()
 
-class LeadOut(BaseModel):
-  ##esce ne ponimju vot eto chastj
-  model_config = ConfigDict(from_attributes=True)
-
-  id: int
-  name: str
-  phone: str
-  task: str
-  source: str | None = None
-  status: str | None = None
-  time: str
-  user_id: int | None = None
 
 class LeadRequest(BaseModel):
 
@@ -72,7 +60,7 @@ async def send_telegramm_message(name: str, phone: str, task: str, source: str, 
     payload = {
         "chat_id": chat_id,
         "text": text,
-        "reply_markup": change_Status_keyboard.model_dump(exclude_none=True)
+        "reply_markup": change_Status_keyboard.model_dump(exclude_none=True) #transforming to dict
     }
     async with httpx.AsyncClient() as client:
         response = await client.post(url, json=payload)
@@ -107,7 +95,7 @@ async def leads(data:LeadRequest):
        source = "website"
        user_id = None
 
-       id_l = db.save_lead(user_id = user_id, name = data.name , phone = data.phone, task = data.task, source = source, status = status )
+       id = db.save_lead(user_id = user_id, name = data.name , phone = data.phone, task = data.task, source = source, status = status )
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to save data")
 
@@ -120,7 +108,7 @@ async def leads(data:LeadRequest):
 
     try:
         await send_telegramm_message(name = data.name , phone = data.phone, task = data.task, source = source, status = status, 
-                                    user_id= user_id, id = id_l)
+                                    user_id= user_id, id = id)
         print(f"Message sent to Telegram for user {user_id}")
         
     except Exception as e:
