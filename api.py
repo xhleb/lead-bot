@@ -137,11 +137,12 @@ async def leads(data:LeadRequest):
     try:
         await send_telegramm_message(name = data.name , phone = data.phone, task = data.task, source = source, status = status, 
                                     user_id= user_id, id = id_l)
+        print(f"Message sent to Telegram for user {user_id}")
         
-    except HTTPException as e:
-        raise e
-    
-    print(f"Message sent to Telegram for user {user_id}")
-    return {"message": f"Data saved successfully for user {user_id} \n  id: {id_l}"}
+    except Exception as e:
+        print(f"Telegram error: {e}")
 
+    return {"saved lead id": id_l}
+    
+    
 
